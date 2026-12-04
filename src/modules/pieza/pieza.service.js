@@ -11,7 +11,7 @@ function limpiar(piezas) {
     throw new AppError('piezas debe ser una lista', 400);
   }
   if (piezas.length > MAX_PIEZAS) {
-    throw new AppError(`Maximo ${MAX_PIEZAS} piezas por linea`, 400);
+    throw new AppError(`Máximo ${MAX_PIEZAS} piezas por línea`, 400);
   }
 
   const out = [];
@@ -23,7 +23,7 @@ function limpiar(piezas) {
     if (p?.importe !== undefined && p.importe !== null && p.importe !== '') {
       const n = Number(p.importe);
       if (!Number.isFinite(n)) {
-        throw new AppError(`Importe no valido en la pieza "${descripcion}"`, 400);
+        throw new AppError(`Importe no válido en la pieza "${descripcion}"`, 400);
       }
       importe = n;
     }
@@ -46,9 +46,26 @@ function total(piezas) {
   return Math.round(suma * 100) / 100;
 }
 
-async function reemplazar(lineaId, piezas, conn = pool) {
+function importeNormalizado(valor) {
+  if (valor === null || valor === undefined || valor === '') return null;
+  return Math.round(Number(valor) * 100) / 100;
+}
+
+function iguales(limpias, guardadas) {
+  if (!Array.isArray(guardadas) || guardadas.length !== limpias.length) return false;
+  return limpias.every((p, i) => {
+    const g = guardadas[i];
+    return g.descripcion === p.descripcion
+      && Number(g.orden) === i
+      && importeNormalizado(g.importe) === importeNormalizado(p.importe);
+  });
+}
+
+async function reemplazar(lineaId, piezas, conn = pool, guardadas = null) {
   const limpias = limpiar(piezas);
-  await repo.replaceAll(lineaId, limpias, conn);
+  if (!iguales(limpias, guardadas)) {
+    await repo.replaceAll(lineaId, limpias, conn);
+  }
   return {
     problema_o_pieza: resumen(limpias),
     importe: total(limpias),
@@ -62,8 +79,10 @@ function desdeCamposAntiguos(problema_o_pieza, importe) {
 }
 
 module.exports = {
+  validar: limpiar,
   reemplazar,
   desdeCamposAntiguos,
+  importeNormalizado,
   listar: repo.findByLinea,
   listarVarias: repo.findByLineas,
 };

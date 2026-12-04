@@ -1,3 +1,4 @@
+const pool = require('../../config/db');
 const AppError = require('../../utils/AppError');
 const repo = require('./linea.repository');
 const historialRepo = require('../historial/historial.repository');
@@ -57,9 +58,9 @@ function handleFkError(err) {
     const msg = String(err.sqlMessage || '');
     if (msg.includes('fk_linea_cliente'))   return new AppError('El cliente indicado no existe', 400);
     if (msg.includes('fk_linea_proveedor')) return new AppError('El proveedor indicado no existe', 400);
-    if (msg.includes('fk_linea_origen'))    return new AppError('La linea de origen no existe', 400);
+    if (msg.includes('fk_linea_origen'))    return new AppError('La línea de origen no existe', 400);
     if (msg.includes('fk_linea_tienda'))    return new AppError('La tienda indicada no existe', 400);
-    return new AppError('Referencia invalida (clave foranea)', 400);
+    return new AppError('Referencia inválida (clave foránea)', 400);
   }
   return err;
 }
@@ -68,7 +69,7 @@ async function list(query = {}) {
   let orderByExpr = SORT_EXPRESSIONS.id;
   if (query.orderBy !== undefined) {
     if (!SORT_EXPRESSIONS[query.orderBy]) {
-      throw new AppError(`orderBy no valido. Permitidos: ${Object.keys(SORT_EXPRESSIONS).join(', ')}`, 400);
+      throw new AppError(`orderBy no válido. Permitidos: ${Object.keys(SORT_EXPRESSIONS).join(', ')}`, 400);
     }
     orderByExpr = SORT_EXPRESSIONS[query.orderBy];
   }
@@ -97,72 +98,113 @@ async function list(query = {}) {
 
 async function get(id) {
   const linea = await repo.findById(id);
-  if (!linea) throw new AppError(`Linea ${id} no encontrada`, 404);
+  if (!linea) throw new AppError(`Línea ${id} no encontrada`, 404);
   return linea;
 }
 
-async function create(payload) {
+async function create(payload, usuarioId) {
   const data    = pick(payload);
   const missing = REQUIRED_ON_CREATE.filter(f => data[f] === undefined || data[f] === null);
   if (missing.length > 0) throw new AppError(`Campos obligatorios: ${missing.join(', ')}`, 400);
-  let id;
-  try { id = await repo.create(data); } catch (err) { throw handleFkError(err); }
 
   const piezas = Array.isArray(payload.piezas)
     ? payload.piezas
     : piezaService.desdeCamposAntiguos(data.problema_o_pieza, data.importe);
-  const calculados = await piezaService.reemplazar(id, piezas);
-  await repo.update(id, calculados);
+  piezaService.validar(piezas);
 
-  const linea = await repo.findById(id);
-  await historialRepo.log(id, {
-    fase: linea.fase, avisado: linea.avisado, movil_en_tienda: linea.movil_en_tienda,
-    flujo: linea.flujo, subtipo: linea.subtipo, taller: linea.taller, proveedor_nombre: linea.proveedor_nombre,
-  });
-  await repo.registrarFlujo(id, linea.flujo, linea.fase);
-  return linea;
-}
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
 
-async function update(id, payload) {
-  const previa = await get(id);
-  const data   = pick(payload);
-  const traePiezas = Array.isArray(payload.piezas);
-  if (Object.keys(data).length === 0 && !traePiezas) {
-    throw new AppError('No hay campos validos para actualizar', 400);
-  }
-  if (Object.keys(data).length > 0) {
-    try { await repo.update(id, data); } catch (err) { throw handleFkError(err); }
-  }
+    let id;
+    try { id = await repo.create(data, conn); } catch (err) { throw handleFkError(err); }
 
-  const tocaCamposAntiguos =
-    data.problema_o_pieza !== undefined || data.importe !== undefined;
+    const calculados = await piezaService.reemplazar(id, piezas, conn);
+    await repo.update(id, calculados, conn);
 
-  if (traePiezas) {
-    const calculados = await piezaService.reemplazar(id, payload.piezas);
-    await repo.update(id, calculados);
-  } else if (tocaCamposAntiguos) {
-    const actual = await repo.findById(id);
-    const piezas = piezaService.desdeCamposAntiguos(actual.problema_o_pieza, actual.importe);
-    await piezaService.reemplazar(id, piezas);
-  }
-
-  const linea = await repo.findById(id);
-  const cambio =
-    linea.fase !== previa.fase ||
-    linea.avisado !== previa.avisado ||
-    linea.movil_en_tienda !== previa.movil_en_tienda ||
-    linea.flujo !== previa.flujo ||
-    linea.subtipo !== previa.subtipo ||
-    linea.taller !== previa.taller ||
-    linea.proveedor_id !== previa.proveedor_id;
-  if (cambio) {
+    const linea = await repo.findById(id, conn);
     await historialRepo.log(id, {
       fase: linea.fase, avisado: linea.avisado, movil_en_tienda: linea.movil_en_tienda,
       flujo: linea.flujo, subtipo: linea.subtipo, taller: linea.taller, proveedor_nombre: linea.proveedor_nombre,
-    });
-    await repo.registrarFlujo(id, linea.flujo, linea.fase);
+      usuario_id: usuarioId,
+    }, conn);
+    await repo.registrarFlujo(id, linea.flujo, linea.fase, conn);
+
+    await conn.commit();
+    return linea;
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
   }
-  return { ...linea};
+}
+
+function cambianCamposAntiguos(data, previa) {
+  const texto = (v) => String(v ?? '').trim();
+  const cambiaTexto = data.problema_o_pieza !== undefined
+    && texto(data.problema_o_pieza) !== texto(previa.problema_o_pieza);
+  const cambiaImporte = data.importe !== undefined
+    && piezaService.importeNormalizado(data.importe) !== piezaService.importeNormalizado(previa.importe);
+  return cambiaTexto || cambiaImporte;
+}
+
+async function update(id, payload, usuarioId) {
+  const data   = pick(payload);
+  const traePiezas = Array.isArray(payload.piezas);
+  if (Object.keys(data).length === 0 && !traePiezas) {
+    throw new AppError('No hay campos válidos para actualizar', 400);
+  }
+
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+
+    if (!(await repo.lockById(id, conn))) throw new AppError(`Línea ${id} no encontrada`, 404);
+    const previa = await repo.findById(id, conn);
+
+    let cambios = data;
+    if (traePiezas) {
+      const calculados = await piezaService.reemplazar(id, payload.piezas, conn, previa.piezas);
+      cambios = { ...data, ...calculados };
+    } else if (cambianCamposAntiguos(data, previa)) {
+      const piezas = piezaService.desdeCamposAntiguos(
+        data.problema_o_pieza !== undefined ? data.problema_o_pieza : previa.problema_o_pieza,
+        data.importe !== undefined ? data.importe : previa.importe,
+      );
+      await piezaService.reemplazar(id, piezas, conn, previa.piezas);
+    }
+
+    if (Object.keys(cambios).length > 0) {
+      try { await repo.update(id, cambios, conn); } catch (err) { throw handleFkError(err); }
+    }
+
+    const linea = await repo.findById(id, conn);
+    const cambio =
+      linea.fase !== previa.fase ||
+      linea.avisado !== previa.avisado ||
+      linea.movil_en_tienda !== previa.movil_en_tienda ||
+      linea.flujo !== previa.flujo ||
+      linea.subtipo !== previa.subtipo ||
+      linea.taller !== previa.taller ||
+      linea.proveedor_id !== previa.proveedor_id;
+    if (cambio) {
+      await historialRepo.log(id, {
+        fase: linea.fase, avisado: linea.avisado, movil_en_tienda: linea.movil_en_tienda,
+        flujo: linea.flujo, subtipo: linea.subtipo, taller: linea.taller, proveedor_nombre: linea.proveedor_nombre,
+        usuario_id: usuarioId,
+      }, conn);
+      await repo.registrarFlujo(id, linea.flujo, linea.fase, conn);
+    }
+
+    await conn.commit();
+    return { ...linea };
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
 }
 
 async function remove(id) {

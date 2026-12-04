@@ -55,7 +55,7 @@ const NOTA =
 function validarMeses(valor) {
   const n = Number(valor ?? 6);
   if (!MESES_VALIDOS.includes(n)) {
-    throw new AppError(`meses no valido. Permitidos: ${MESES_VALIDOS.join(', ')}`, 400);
+    throw new AppError(`meses no válido. Permitidos: ${MESES_VALIDOS.join(', ')}`, 400);
   }
   return n;
 }

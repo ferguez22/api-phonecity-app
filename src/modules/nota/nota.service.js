@@ -26,7 +26,7 @@ async function update(id, payload) {
   const data = {};
   if (payload.texto !== undefined) {
     const texto = String(payload.texto).trim();
-    if (!texto) throw new AppError('El texto no puede quedar vacio', 400);
+    if (!texto) throw new AppError('El texto no puede quedar vacío', 400);
     data.texto = texto;
   }
   if (payload.resuelto !== undefined) {
@@ -34,7 +34,7 @@ async function update(id, payload) {
     data.resuelto = resuelto ? 1 : 0;
     data.resuelto_en = resuelto ? new Date() : null;
   }
-  if (Object.keys(data).length === 0) throw new AppError('No hay campos validos para actualizar', 400);
+  if (Object.keys(data).length === 0) throw new AppError('No hay campos válidos para actualizar', 400);
   await repo.update(id, data);
   return get(id);
 }

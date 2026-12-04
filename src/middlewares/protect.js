@@ -16,7 +16,7 @@ const protect = (req, res, next) => {
     req.usuario = payload; // queda disponible en los controllers
     next();
   } catch (_err) {
-    next(new AppError('Token invalido o expirado', 401));
+    next(new AppError('Token inválido o expirado', 401));
   }
 };
 

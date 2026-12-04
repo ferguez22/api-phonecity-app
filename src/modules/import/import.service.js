@@ -19,6 +19,7 @@ function parseCsv(buffer) {
 async function processRows(records, opts) {
   const dryRun = opts.dryRun;
   const conn = opts.conn;
+  const usuarioId = opts.usuarioId ?? null;
 
   const stats = { ok: 0, separador: 0, fallback: 0, vacia: 0, err: 0 };
   const fallbackLog = [];
@@ -138,9 +139,9 @@ async function processRows(records, opts) {
           ]
         );
         await conn.execute(
-          `INSERT INTO linea_historial (linea_id, fase, avisado, movil_en_tienda)
-           VALUES (?,?,?,?)`,
-          [lineNum, fase, avisado ? 1 : 0, movil_en_tienda ? 1 : 0]
+          `INSERT INTO linea_historial (linea_id, fase, avisado, movil_en_tienda, usuario_id)
+           VALUES (?,?,?,?,?)`,
+          [lineNum, fase, avisado ? 1 : 0, movil_en_tienda ? 1 : 0, usuarioId]
         );
       } catch (e) {
         stats.err += 1;
@@ -296,7 +297,7 @@ async function backupCurrent() {
   }
 }
 
-async function executeImport(records) {
+async function executeImport(records, usuarioId) {
   await backupCurrent();
 
   const conn = await pool.getConnection();
@@ -307,7 +308,7 @@ async function executeImport(records) {
     await conn.query('DELETE FROM linea');
     await conn.query('DELETE FROM cliente');
 
-    const result = await processRows(records, { dryRun: false, conn });
+    const result = await processRows(records, { dryRun: false, conn, usuarioId });
 
     const [maxRows] = await conn.query('SELECT MAX(id) AS mx FROM linea');
     const maxId = maxRows[0].mx || 0;

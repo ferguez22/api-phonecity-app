@@ -78,17 +78,19 @@ async function pendientes() {
   return { bloques, conteos };
 }
 
-async function marcarGrupo(conn, grupo) {
+async function marcarGrupo(conn, grupo, usuarioId) {
   const { where, params } = GRUPOS[grupo];
+
+  const ids = await repo.findIdsGrupo(conn, where, params);
 
   await conn.query(
     `INSERT INTO linea_historial
-       (linea_id, fase, avisado, movil_en_tienda, flujo, subtipo, taller, proveedor_nombre)
-     SELECT l.id, 'pedido', l.avisado, l.movil_en_tienda, l.flujo, l.subtipo, l.taller, p.nombre
+       (linea_id, fase, avisado, movil_en_tienda, flujo, subtipo, taller, proveedor_nombre, usuario_id)
+     SELECT l.id, 'pedido', l.avisado, l.movil_en_tienda, l.flujo, l.subtipo, l.taller, p.nombre, ?
        FROM linea l
        LEFT JOIN proveedor p ON p.id = l.proveedor_id
       WHERE ${where}`,
-    params
+    [usuarioId, ...params]
   );
 
   await conn.query(
@@ -107,16 +109,16 @@ async function marcarGrupo(conn, grupo) {
     params
   );
 
-  return res.affectedRows;
+  return { n: res.affectedRows, ids };
 }
 
-async function marcarPedido(grupo) {
+async function marcarPedido(grupo, usuarioId) {
   const g = String(grupo || '').toLowerCase();
   const objetivo = g === 'todos' ? ORDEN_GRUPOS : [g];
 
   if (!objetivo.every((x) => GRUPOS[x])) {
     throw new AppError(
-      `grupo no valido. Permitidos: ${[...ORDEN_GRUPOS, 'todos'].join(', ')}`,
+      `grupo no válido. Permitidos: ${[...ORDEN_GRUPOS, 'todos'].join(', ')}`,
       400
     );
   }
@@ -126,15 +128,17 @@ async function marcarPedido(grupo) {
     await conn.beginTransaction();
 
     const detalle = {};
+    const ids = [];
     let actualizadas = 0;
     for (const x of objetivo) {
-      const n = await marcarGrupo(conn, x);
-      detalle[x] = n;
-      actualizadas += n;
+      const r = await marcarGrupo(conn, x, usuarioId);
+      detalle[x] = r.n;
+      actualizadas += r.n;
+      ids.push(...r.ids);
     }
 
     await conn.commit();
-    return { grupo: g, actualizadas, detalle };
+    return { grupo: g, actualizadas, detalle, ids };
   } catch (err) {
     await conn.rollback();
     throw err;
@@ -149,7 +153,7 @@ function validarFecha(valor, nombre) {
   const s = String(valor);
   const d = new Date(`${s}T00:00:00Z`);
   if (!RE_FECHA.test(s) || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s) {
-    throw new AppError(`${nombre} no valida. Formato: YYYY-MM-DD`, 400);
+    throw new AppError(`${nombre} no válida. Formato: YYYY-MM-DD`, 400);
   }
   return s;
 }

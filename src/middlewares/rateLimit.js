@@ -18,6 +18,7 @@ const generalLimiter = rateLimit({
 const loginLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
   max: 8,
+  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: cfKey,

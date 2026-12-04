@@ -4,7 +4,7 @@ const lineaRepo = require('../linea/linea.repository');
 
 async function getByLinea(lineaId) {
   const linea = await lineaRepo.findById(lineaId);
-  if (!linea) throw new AppError(`Linea ${lineaId} no encontrada`, 404);
+  if (!linea) throw new AppError(`Línea ${lineaId} no encontrada`, 404);
   return repo.findByLineaId(lineaId);
 }
 

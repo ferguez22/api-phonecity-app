@@ -17,6 +17,7 @@ const notaRoutes = require('./modules/nota/nota.routes');
 const modeloRoutes = require('./modules/modelo/modelo.routes');
 const requireRole = require('./middlewares/requireRole');
 const estadisticasRoutes = require('./modules/estadisticas/estadisticas.routes');
+const auditoria = require('./middlewares/auditoria');
 
 const app = express();
 
@@ -25,6 +26,7 @@ app.set('trust proxy', 1);
 app.use(cors({ origin: frontendUrl, credentials: true }));
 app.use(generalLimiter);
 app.use(express.json({ limit: '1mb' }));
+app.use(auditoria);
 app.use('/api/export', exportRoutes);
 app.use('/api/import', importRoutes);
 app.use('/api/proveedores', protect, proveedorRoutes);

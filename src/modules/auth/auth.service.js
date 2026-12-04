@@ -10,6 +10,8 @@ function signToken(usuario) {
     {
       id: usuario.id,
       nombre_usuario: usuario.nombre_usuario,
+      nombre: usuario.nombre,
+      iniciales: usuario.iniciales,
       rol: usuario.rol,
       tienda_id: usuario.tienda_id,
     },
@@ -20,21 +22,23 @@ function signToken(usuario) {
 
 async function login(nombreUsuario, password) {
   if (!nombreUsuario || !password) {
-    throw new AppError('Usuario y contrasena son obligatorios', 400);
+    throw new AppError('Usuario y contraseña son obligatorios', 400);
   }
 
   const usuario = await repo.findByUsuario(nombreUsuario);
   // Mensaje generico: no revelar si el usuario existe o no
-  if (!usuario) throw new AppError('Credenciales invalidas', 401);
+  if (!usuario) throw new AppError('Credenciales inválidas', 401);
 
   const passwordOk = await bcrypt.compare(password, usuario.password_hash);
-  if (!passwordOk) throw new AppError('Credenciales invalidas', 401);
+  if (!passwordOk) throw new AppError('Credenciales inválidas', 401);
 
   return {
     token: signToken(usuario),
     usuario: {
       id: usuario.id,
       nombre_usuario: usuario.nombre_usuario,
+      nombre: usuario.nombre,
+      iniciales: usuario.iniciales,
       rol: usuario.rol,
       tienda_id: usuario.tienda_id,
     },

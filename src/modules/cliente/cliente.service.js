@@ -24,7 +24,7 @@ function pick(payload) {
 // Traduce el error de telefono duplicado de MariaDB a un 409 claro
 function handleDuplicate(err, telefono) {
   if (err.code === 'ER_DUP_ENTRY') {
-    return new AppError(`Ya existe un cliente con el telefono ${telefono ?? ''}`.trim(), 409);
+    return new AppError(`Ya existe un cliente con el teléfono ${telefono ?? ''}`.trim(), 409);
   }
   return err;
 }
@@ -59,7 +59,7 @@ async function update(id, payload) {
   await get(id); // 404 si no existe
   const data = pick(payload);
   if (Object.keys(data).length === 0) {
-    throw new AppError('No hay campos validos para actualizar', 400);
+    throw new AppError('No hay campos válidos para actualizar', 400);
   }
   try {
     await repo.update(id, data);
@@ -74,7 +74,7 @@ async function remove(id) {
   const total = await repo.countLineas(id);
   if (total > 0) {
     throw new AppError(
-      `No se puede borrar: el cliente tiene ${total} reparacion(es) asociada(s)`,
+      `No se puede borrar: el cliente tiene ${total} reparación(es) asociada(s)`,
       409,
     );
   }

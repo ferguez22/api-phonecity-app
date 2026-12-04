@@ -96,28 +96,33 @@ async function findAllConHistorial(filters = {}, fasesHistorial = [], orderByExp
   return rows;
 }
 
-async function registrarFlujo(lineaId, flujo, fase) {
-  await pool.query(
+async function registrarFlujo(lineaId, flujo, fase, conn = pool) {
+  await conn.query(
     'INSERT IGNORE INTO linea_flujos (linea_id, flujo, fase) VALUES (?, ?, ?)',
     [lineaId, flujo, fase]
   );
 }
 
-async function findById(id) {
-  const [rows] = await pool.query(`${SELECT_LINEA} WHERE l.id = ?`, [id]);
+async function lockById(id, conn) {
+  const [rows] = await conn.query('SELECT id FROM linea WHERE id = ? FOR UPDATE', [id]);
+  return rows.length > 0;
+}
+
+async function findById(id, conn = pool) {
+  const [rows] = await conn.query(`${SELECT_LINEA} WHERE l.id = ?`, [id]);
   const linea = rows[0] || null;
   if (!linea) return null;
-  linea.piezas = await piezaRepo.findByLinea(id);
+  linea.piezas = await piezaRepo.findByLinea(id, conn);
   return linea;
 }
 
-async function create(data) {
-  const [result] = await pool.query('INSERT INTO linea SET ?', [data]);
+async function create(data, conn = pool) {
+  const [result] = await conn.query('INSERT INTO linea SET ?', [data]);
   return result.insertId;
 }
 
-async function update(id, data) {
-  const [result] = await pool.query('UPDATE linea SET ? WHERE id = ?', [data, id]);
+async function update(id, data, conn = pool) {
+  const [result] = await conn.query('UPDATE linea SET ? WHERE id = ?', [data, id]);
   return result.affectedRows;
 }
 
@@ -126,4 +131,4 @@ async function remove(id) {
   return result.affectedRows;
 }
 
-module.exports = { findAll, findAllConHistorial, registrarFlujo, findById, findMovilesEnTienda, findTemporizadores, create, update, remove };
+module.exports = { findAll, findAllConHistorial, registrarFlujo, lockById, findById, findMovilesEnTienda, findTemporizadores, create, update, remove };

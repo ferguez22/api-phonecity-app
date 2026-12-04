@@ -14,12 +14,12 @@ const get = asyncHandler(async (req, res) => {
 });
 
 const create = asyncHandler(async (req, res) => {
-  const linea = await service.create(req.body);
+  const linea = await service.create(req.body, req.usuario.id);
   res.status(201).json({ success: true, data: linea, error: null });
 });
 
 const update = asyncHandler(async (req, res) => {
-  const linea = await service.update(Number(req.params.id), req.body);
+  const linea = await service.update(Number(req.params.id), req.body, req.usuario.id);
   res.json({ success: true, data: linea, error: null });
 });
 

@@ -38,4 +38,12 @@ async function findPedidosEnRango(clasif, params, desde, hasta) {
   return rows;
 }
 
-module.exports = { findPedidosEnRango, SQL_TS_IMPORTACION, SQL_EVENTOS_PEDIDO };
+async function findIdsGrupo(conn, where, params) {
+  const [rows] = await conn.query(
+    `SELECT l.id FROM linea l WHERE ${where} ORDER BY l.id ASC FOR UPDATE`,
+    params
+  );
+  return rows.map((r) => r.id);
+}
+
+module.exports = { findPedidosEnRango, findIdsGrupo, SQL_TS_IMPORTACION, SQL_EVENTOS_PEDIDO };

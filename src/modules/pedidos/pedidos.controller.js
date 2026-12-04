@@ -7,7 +7,7 @@ const pendientes = asyncHandler(async (req, res) => {
 });
 
 const marcarPedido = asyncHandler(async (req, res) => {
-  const data = await service.marcarPedido(req.body?.grupo);
+  const data = await service.marcarPedido(req.body?.grupo, req.usuario.id);
   res.json({ success: true, data, error: null });
 });
 

@@ -2,6 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const protect = require('../../middlewares/protect');
 const requireRole = require('../../middlewares/requireRole');
+const AppError = require('../../utils/AppError');
 const controller = require('./import.controller');
 
 const upload = multer({
@@ -13,7 +14,7 @@ const upload = multer({
     if (okMime || okExt) {
       cb(null, true);
     } else {
-      cb(new Error('Solo se permiten archivos .csv'));
+      cb(new AppError('Solo se permiten archivos .csv', 400));
     }
   },
 });
@@ -24,6 +25,6 @@ router.use(protect, requireRole('admin'));
 
 router.get('/conteo', controller.conteo);
 router.post('/csv/preview', upload.single('file'), controller.preview);
-router.post('/csv/execute', upload.single('file'), controller.execute);
+router.post('/csv/execute', requireRole('maestro'), upload.single('file'), controller.execute);
 
 module.exports = router;

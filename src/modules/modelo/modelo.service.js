@@ -15,16 +15,16 @@ function tiendaDe(usuario) {
 
 function validarCambios(cambios) {
   if (!Array.isArray(cambios) || cambios.length === 0) {
-    throw new AppError('cambios debe ser una lista no vacia', 400);
+    throw new AppError('cambios debe ser una lista no vacía', 400);
   }
   if (cambios.length > CAMBIOS_MAX) {
-    throw new AppError(`Maximo ${CAMBIOS_MAX} cambios por lote`, 400);
+    throw new AppError(`Máximo ${CAMBIOS_MAX} cambios por lote`, 400);
   }
 
   const vistos = new Set();
   const limpios = cambios.map((c, i) => {
     const pos = `cambios[${i}]`;
-    if (!c || typeof c !== 'object') throw new AppError(`${pos}: formato no valido`, 400);
+    if (!c || typeof c !== 'object') throw new AppError(`${pos}: formato no válido`, 400);
     const { de, a } = c;
     if (typeof de !== 'string') throw new AppError(`${pos}: "de" debe ser texto`, 400);
     if (typeof a !== 'string' || a.trim() === '') {
@@ -44,7 +44,7 @@ function validarCambios(cambios) {
 
   limpios.forEach(({ a }, i) => {
     if (vistos.has(a)) {
-      throw new AppError(`cambios[${i}]: "a" ("${a}") es tambien un "de" del mismo lote`, 400);
+      throw new AppError(`cambios[${i}]: "a" ("${a}") es también un "de" del mismo lote`, 400);
     }
   });
 
@@ -53,7 +53,7 @@ function validarCambios(cambios) {
 
 function validarLote(lote) {
   const id = Number(lote);
-  if (!Number.isInteger(id) || id <= 0) throw new AppError('Lote no valido', 400);
+  if (!Number.isInteger(id) || id <= 0) throw new AppError('Lote no válido', 400);
   return id;
 }
 
@@ -79,7 +79,7 @@ async function normalizar(usuario, payload = {}) {
     }
 
     if (lineas === 0) {
-      throw new AppError('Ningun cambio afecta a lineas existentes', 400);
+      throw new AppError('Ningún cambio afecta a líneas existentes', 400);
     }
 
     await conn.commit();
@@ -120,7 +120,7 @@ async function deshacer(usuario, loteParam) {
 
     const lote = await repo.lockLote(conn, loteId, tiendaId);
     if (!lote) throw new AppError(`Lote ${loteId} no encontrado`, 404);
-    if (lote.deshecho_en) throw new AppError(`El lote ${loteId} ya esta deshecho`, 409);
+    if (lote.deshecho_en) throw new AppError(`El lote ${loteId} ya está deshecho`, 409);
 
     await repo.lockLineasDeLote(conn, loteId, tiendaId);
     const total = await repo.countCambios(conn, loteId);
@@ -128,7 +128,7 @@ async function deshacer(usuario, loteParam) {
     await repo.restaurarLineas(conn, loteId, tiendaId);
 
     const marcado = await repo.marcarDeshecho(conn, loteId, usuario.id);
-    if (marcado === 0) throw new AppError(`El lote ${loteId} ya esta deshecho`, 409);
+    if (marcado === 0) throw new AppError(`El lote ${loteId} ya está deshecho`, 409);
 
     await conn.commit();
     return { lote: loteId, restauradas, omitidas: total - restauradas };
