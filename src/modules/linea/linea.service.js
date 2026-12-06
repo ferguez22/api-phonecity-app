@@ -3,6 +3,7 @@ const AppError = require('../../utils/AppError');
 const repo = require('./linea.repository');
 const historialRepo = require('../historial/historial.repository');
 const piezaService     = require('../pieza/pieza.service');
+const clienteRepo = require('../cliente/cliente.repository');
 
 const ALLOWED_FIELDS = [
   'tienda_id','flujo','fase','avisado','movil_en_tienda','modelo',
@@ -65,6 +66,15 @@ function handleFkError(err) {
   return err;
 }
 
+function faltaCliente(clienteId) {
+  return clienteId === undefined || clienteId === null || clienteId === '';
+}
+
+async function validarCliente(clienteId) {
+  if (faltaCliente(clienteId)) throw new AppError('El cliente es obligatorio', 400);
+  if (!(await clienteRepo.findById(clienteId))) throw new AppError('El cliente indicado no existe', 400);
+}
+
 async function list(query = {}) {
   let orderByExpr = SORT_EXPRESSIONS.id;
   if (query.orderBy !== undefined) {
@@ -106,6 +116,7 @@ async function create(payload, usuarioId) {
   const data    = pick(payload);
   const missing = REQUIRED_ON_CREATE.filter(f => data[f] === undefined || data[f] === null);
   if (missing.length > 0) throw new AppError(`Campos obligatorios: ${missing.join(', ')}`, 400);
+  await validarCliente(data.cliente_id);
 
   const piezas = Array.isArray(payload.piezas)
     ? payload.piezas
@@ -154,6 +165,9 @@ async function update(id, payload, usuarioId) {
   const traePiezas = Array.isArray(payload.piezas);
   if (Object.keys(data).length === 0 && !traePiezas) {
     throw new AppError('No hay campos válidos para actualizar', 400);
+  }
+  if ('cliente_id' in data && faltaCliente(data.cliente_id)) {
+    throw new AppError('El cliente es obligatorio', 400);
   }
 
   const conn = await pool.getConnection();
