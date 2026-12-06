@@ -126,9 +126,16 @@ async function update(id, data, conn = pool) {
   return result.affectedRows;
 }
 
+async function rellenarFechaPedido(id, conn = pool) {
+  await conn.query(
+    "UPDATE linea SET fecha_pedido = COALESCE(fecha_pedido, CURDATE()) WHERE id = ? AND fase = 'pedido'",
+    [id]
+  );
+}
+
 async function remove(id) {
   const [result] = await pool.query('DELETE FROM linea WHERE id = ?', [id]);
   return result.affectedRows;
 }
 
-module.exports = { findAll, findAllConHistorial, registrarFlujo, lockById, findById, findMovilesEnTienda, findTemporizadores, create, update, remove };
+module.exports = { findAll, findAllConHistorial, registrarFlujo, lockById, findById, findMovilesEnTienda, findTemporizadores, create, update, rellenarFechaPedido, remove };

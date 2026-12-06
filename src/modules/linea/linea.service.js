@@ -193,6 +193,10 @@ async function update(id, payload, usuarioId) {
       try { await repo.update(id, cambios, conn); } catch (err) { throw handleFkError(err); }
     }
 
+    if (cambios.fase === 'pedido' && previa.fase !== 'pedido') {
+      await repo.rellenarFechaPedido(id, conn);
+    }
+
     const linea = await repo.findById(id, conn);
     const cambio =
       linea.fase !== previa.fase ||
