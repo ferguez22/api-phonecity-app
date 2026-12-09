@@ -21,6 +21,22 @@ async function findRango(meses) {
   return rows[0];
 }
 
+async function findRangoMes(mes) {
+  const [rows] = await pool.query(
+    `SELECT DATE_FORMAT(m.ini, '%Y-%m-%d') AS desde,
+            DATE_FORMAT(LEAST(LAST_DAY(m.ini), CURDATE()), '%Y-%m-%d') AS hasta,
+            DATEDIFF(LEAST(LAST_DAY(m.ini), CURDATE()), m.ini) + 1 AS dias,
+            DATE_FORMAT(m.ini - INTERVAL 11 MONTH, '%Y-%m-%d') AS desde_meses,
+            DATE_FORMAT(m.ini - INTERVAL 1 MONTH, '%Y-%m-%d') AS desde_ant,
+            DATE_FORMAT(m.ini - INTERVAL 1 DAY, '%Y-%m-%d') AS hasta_ant,
+            m.ini > CURDATE() AS futuro,
+            (SELECT DATE_FORMAT(MIN(t.fecha), '%Y-%m-%d') FROM (${SQL_TS_IMPORTACION}) t) AS fiable_desde
+       FROM (SELECT STR_TO_DATE(CONCAT(?, '-01'), '%Y-%m-%d') AS ini) m`,
+    [mes]
+  );
+  return rows[0];
+}
+
 async function findTiempoProveedor(clasif, params, desde, hasta) {
   const [rows] = await pool.query(
     `SELECT AVG(d.horas) / 24 AS dias, COUNT(d.horas) AS lineas
@@ -223,7 +239,50 @@ async function findTopCompraventa(desde, hasta, subtipo, limite) {
   return rows;
 }
 
+async function findCierresAccesorio(desde, hasta) {
+  const [rows] = await pool.query(
+    `SELECT c.id, c.fase, DATE_FORMAT(c.ts, '%Y-%m-%d') AS fecha, c.modelo, c.texto,
+            c.estuvo, c.proveedor, p.descripcion AS problema_o_pieza
+       FROM (
+         SELECT l.id, l.fase, l.modelo, l.problema_o_pieza AS texto, h.fecha AS ts, h.id AS hid,
+                EXISTS (
+                  SELECT 1 FROM linea_historial a
+                   WHERE a.linea_id = l.id AND a.id <= h.id
+                     AND (a.fase = 'en_tienda' OR a.avisado = 1)
+                ) AS estuvo,
+                COALESCE(
+                  (SELECT IF(k.flujo IS NULL, pl.nombre, k.proveedor_nombre)
+                     FROM linea_historial k
+                    WHERE k.linea_id = l.id AND k.fase = 'pedido' AND k.id < h.id
+                    ORDER BY k.id DESC LIMIT 1),
+                  h.proveedor_nombre,
+                  pl.nombre
+                ) AS proveedor
+           FROM linea l
+           JOIN linea_historial h ON h.linea_id = l.id
+            AND h.id = (
+              SELECT MIN(z.id) FROM linea_historial z
+               WHERE z.linea_id = l.id AND z.fase = l.fase
+                 AND z.id > COALESCE((
+                   SELECT MAX(o.id) FROM linea_historial o
+                    WHERE o.linea_id = l.id AND o.fase <> l.fase
+                 ), 0)
+            )
+           LEFT JOIN proveedor pl ON pl.id = l.proveedor_id
+          WHERE l.flujo = 'accesorio' AND l.fase IN ('entregado', 'cancelado')
+            AND ${NO_IMPORTACION('h')}
+            AND DATE(h.fecha) BETWEEN ? AND ?
+       ) c
+       LEFT JOIN linea_pieza p ON p.linea_id = c.id
+      ORDER BY c.ts DESC, c.hid DESC, p.orden ASC, p.id ASC`,
+    [desde, hasta]
+  );
+  return rows;
+}
+
 module.exports = {
+  findCierresAccesorio,
+  findRangoMes,
   findTallerEnvios,
   findEnTallerAhora,
   findTiempoProveedor,

@@ -4,7 +4,9 @@ const pedidosRepo = require('../pedidos/pedidos.repository');
 const { GRUPOS } = require('../pedidos/pedidos.service');
 const lineaRepo = require('../linea/linea.repository');
 
-const MESES_VALIDOS = [3, 6, 12];
+const MESES_VALIDOS = [1, 3, 6, 12];
+const MESES_DEFECTO = 3;
+const RE_MES = /^20\d{2}-(0[1-9]|1[0-2])$/;
 const FLUJOS = ['reparacion', 'pieza', 'accesorio', 'venta'];
 const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 const TOP = 20;
@@ -53,11 +55,23 @@ const NOTA =
   'No incluyen descuentos, garantías ni cobros fuera de la app.';
 
 function validarMeses(valor) {
-  const n = Number(valor ?? 6);
+  const n = Number(valor ?? MESES_DEFECTO);
   if (!MESES_VALIDOS.includes(n)) {
     throw new AppError(`meses no válido. Permitidos: ${MESES_VALIDOS.join(', ')}`, 400);
   }
   return n;
+}
+
+function validarPeriodo(query = {}) {
+  const { mes, meses } = query;
+  if (mes !== undefined && meses !== undefined) {
+    throw new AppError('Indica mes o meses, no los dos', 400);
+  }
+  if (mes === undefined) return { mes: null, meses: validarMeses(meses) };
+  if (!RE_MES.test(String(mes))) {
+    throw new AppError('mes no válido. Formato: YYYY-MM', 400);
+  }
+  return { mes: String(mes), meses: null };
 }
 
 function num(v) {
@@ -369,6 +383,45 @@ function topAccesorios(filas) {
     }));
 }
 
+function grupoCierre(l) {
+  if (l.fase === 'entregado') return 'conseguidos';
+  return Number(l.estuvo) ? 'noRecogidos' : 'noConseguidos';
+}
+
+function resultadoAccesorios(filas) {
+  const lineas = new Map();
+  for (const f of filas) {
+    if (!lineas.has(f.id)) lineas.set(f.id, { ...f, piezas: [] });
+    if (f.problema_o_pieza) lineas.get(f.id).piezas.push(f.problema_o_pieza);
+  }
+
+  const totales = { conseguidos: 0, noConseguidos: 0, noRecogidos: 0 };
+  const noConseguidas = [];
+  for (const l of lineas.values()) {
+    const grupo = grupoCierre(l);
+    totales[grupo] += 1;
+    if (grupo === 'noConseguidos') noConseguidas.push(l);
+  }
+
+  const cerradas = lineas.size;
+  const ids = new Set(noConseguidas.map((l) => l.id));
+  return {
+    cerradas,
+    ...totales,
+    porcentaje: Object.fromEntries(
+      Object.entries(totales).map(([k, n]) => [k, cerradas ? unDecimal((n / cerradas) * 100) : null])
+    ),
+    listaNoConseguidos: noConseguidas.map((l) => ({
+      id: l.id,
+      fecha: l.fecha,
+      modelo: l.modelo,
+      articulo: l.piezas.length ? l.piezas.join(' | ') : l.texto,
+      proveedor: l.proveedor,
+    })),
+    topNoConseguidos: topAccesorios(filas.filter((f) => ids.has(f.id))),
+  };
+}
+
 function recomendacionesModelos(modelos, dias) {
   const semanas = dias / 7;
   return modelos.slice(0, RECOMENDACIONES_POR_TIPO).map((m) => {
@@ -420,9 +473,12 @@ function recomendacionesDias(semana) {
   return recs;
 }
 
-async function obtener(mesesQuery) {
-  const meses = validarMeses(mesesQuery);
-  const rango = await repo.findRango(meses);
+async function obtener(query) {
+  const { mes, meses } = validarPeriodo(query);
+  const rango = mes ? await repo.findRangoMes(mes) : await repo.findRango(meses);
+  if (mes && Number(rango.futuro)) {
+    throw new AppError('mes no válido: es posterior al mes actual', 400);
+  }
   const { desde, hasta, desde_meses: desdeMeses } = rango;
   const dias = Number(rango.dias);
   const { desde_ant: desdeAnt, hasta_ant: hastaAnt, fiable_desde: fiableDesde } = rango;
@@ -454,13 +510,14 @@ async function obtener(mesesQuery) {
       ),
     ]);
 
-  const [filasReparacionAnt, diasEntregaAnt, moviles, enviosTaller, enTallerAhora, ...tiempos] =
+  const [filasReparacionAnt, diasEntregaAnt, moviles, enviosTaller, enTallerAhora, cierres, ...tiempos] =
     await Promise.all([
       comparable ? repo.findLineasReparacion(desdeAntEfectivo, hastaAnt) : null,
       comparable ? repo.findDiasMediosEntrega(desdeAntEfectivo, hastaAnt) : null,
       lineaRepo.findMovilesEnTienda(),
       repo.findTallerEnvios(posterior(desde, fiableDesde), hasta),
       repo.findEnTallerAhora(),
+      repo.findCierresAccesorio(desde, hasta),
       ...GRUPOS_TIEMPO.map((g) =>
         repo.findTiempoProveedor(GRUPOS[g].clasifHistorial, GRUPOS[g].params, desde, hasta)
       ),
@@ -479,7 +536,7 @@ async function obtener(mesesQuery) {
   ];
 
   return {
-    periodo: { meses, desde, hasta, dias },
+    periodo: { meses, mes, desde, hasta, dias },
     kpis: kpis(brutos),
     kpisAnterior: comparable ? kpis(brutosAnt) : null,
     periodoAnterior: {
@@ -505,6 +562,7 @@ async function obtener(mesesQuery) {
       Object.fromEntries(PROVEEDORES_ACCESORIO.map((p, i) => [p, filasProveedor[i]]))
     ),
     compraventa: compraventa(desdeMeses, filasCvMes, filasCvTotales, vendidos, comprados),
+    resultadoAccesorios: resultadoAccesorios(cierres),
     recomendaciones,
     aproximado: true,
     nota: NOTA,
